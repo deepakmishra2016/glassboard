@@ -50,9 +50,9 @@ services:
       PORT: 4000
       DATABASE_URL: "postgresql://glassboard:glassboard_dev_password@postgres:5432/glassboard?schema=public"
       REDIS_URL: "redis://redis:6379"
-      JWT_ACCESS_SECRET: "${JWT_ACCESS_SECRET:-change-me-in-production-access-secret-32chars}"
-      JWT_REFRESH_SECRET: "${JWT_REFRESH_SECRET:-change-me-in-production-refresh-secret-32chars}"
-      CLIENT_ORIGINS: "${CLIENT_ORIGINS:-*}"
+      JWT_ACCESS_SECRET: "${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET must be set (>=32 chars)}"
+      JWT_REFRESH_SECRET: "${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET must be set (>=32 chars)}"
+      CLIENT_ORIGINS: "${CLIENT_ORIGINS:?CLIENT_ORIGINS must be set to explicit HTTPS origins}"
     ports:
       - "4000:4000"
 

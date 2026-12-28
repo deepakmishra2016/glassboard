@@ -18,13 +18,19 @@ export interface RefreshTokenPayload {
 }
 
 export function signAccessToken(payload: Omit<AccessTokenPayload, 'type'>): string {
-  const options: SignOptions = { expiresIn: env.JWT_ACCESS_EXPIRES_IN as SignOptions['expiresIn'] };
+  const options: SignOptions = {
+    algorithm: 'HS256',
+    expiresIn: env.JWT_ACCESS_EXPIRES_IN as SignOptions['expiresIn'],
+  };
   return jwt.sign({ ...payload, type: 'access' }, env.JWT_ACCESS_SECRET, options);
 }
 
 export function signRefreshToken(userId: string): { token: string; tokenHash: string; expiresAt: Date } {
   const jti = crypto.randomBytes(16).toString('hex');
-  const options: SignOptions = { expiresIn: env.JWT_REFRESH_EXPIRES_IN as SignOptions['expiresIn'] };
+  const options: SignOptions = {
+    algorithm: 'HS256',
+    expiresIn: env.JWT_REFRESH_EXPIRES_IN as SignOptions['expiresIn'],
+  };
   const token = jwt.sign({ sub: userId, jti, type: 'refresh' }, env.JWT_REFRESH_SECRET, options);
   const tokenHash = hashToken(token);
   const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
@@ -32,7 +38,9 @@ export function signRefreshToken(userId: string): { token: string; tokenHash: st
 }
 
 export function verifyAccessToken(token: string): AccessTokenPayload {
-  const decoded = jwt.verify(token, env.JWT_ACCESS_SECRET) as AccessTokenPayload;
+  const decoded = jwt.verify(token, env.JWT_ACCESS_SECRET, {
+    algorithms: ['HS256'],
+  }) as AccessTokenPayload;
   if (decoded.type !== 'access') {
     throw new Error('Invalid token type.');
   }
@@ -40,7 +48,9 @@ export function verifyAccessToken(token: string): AccessTokenPayload {
 }
 
 export function verifyRefreshToken(token: string): RefreshTokenPayload {
-  const decoded = jwt.verify(token, env.JWT_REFRESH_SECRET) as RefreshTokenPayload;
+  const decoded = jwt.verify(token, env.JWT_REFRESH_SECRET, {
+    algorithms: ['HS256'],
+  }) as RefreshTokenPayload;
   if (decoded.type !== 'refresh') {
     throw new Error('Invalid token type.');
   }

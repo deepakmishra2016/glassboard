@@ -18,7 +18,7 @@ export function validateBody<T>(schema: ZodSchema<T>) {
     if (!parsed.success) {
       res.status(400).json({
         error: 'Validation failed.',
-        details: parsed.error.flatten().fieldErrors,
+        details: parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
       });
       return;
     }
@@ -38,7 +38,10 @@ export function errorHandler(
     return;
   }
   if (err instanceof ZodError) {
-    res.status(400).json({ error: 'Validation failed.', details: err.flatten().fieldErrors });
+    res.status(400).json({
+      error: 'Validation failed.',
+      details: err.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
+    });
     return;
   }
   console.error('[Error]', err);

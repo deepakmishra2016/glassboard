@@ -3,7 +3,7 @@ import { Server, Socket } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import { z } from 'zod';
 import { QUICK_CHAT_PRESETS, REACTION_EMOJIS } from '@glassboard/game-engine';
-import { corsOrigins } from '../config/env';
+import { corsOrigins, env } from '../config/env';
 import { coordination } from '../services/redis';
 import { verifyAccessToken } from '../utils/crypto';
 import { prisma } from '../services/prisma';
@@ -25,7 +25,7 @@ const roomJoinSchema = z.object({
   roomCode: z.string().trim().min(4).max(12),
   gameType: z.enum(['LUDO', 'SNAKES_LADDERS']).optional(),
   maxPlayers: z.number().int().min(2).max(6).optional(),
-  rules: z.record(z.unknown()).optional(),
+  rules: z.record(z.string(), z.unknown()).optional(),
 });
 
 const rollSchema = z.object({
@@ -97,12 +97,18 @@ export function createSocketServer(
       let avatarId = 'aurora';
 
       if (!options?.skipProfileLookup) {
-        const profile = await prisma.userProfiles
-          .findUnique({ where: { userId: payload.sub }, select: { displayName: true, avatarId: true } })
+        const account = await prisma.users
+          .findUnique({
+            where: { id: payload.sub },
+            select: { isBanned: true, profile: { select: { displayName: true, avatarId: true } } },
+          })
           .catch(() => null);
-        if (profile) {
-          displayName = profile.displayName;
-          avatarId = profile.avatarId;
+        if (!account || account.isBanned) {
+          return next(new Error('ACCOUNT_UNAVAILABLE'));
+        }
+        if (account.profile) {
+          displayName = account.profile.displayName;
+          avatarId = account.profile.avatarId;
         }
       }
 
@@ -163,6 +169,9 @@ export function createSocketServer(
             maxPlayers: dbRoom.maxPlayers,
             rules: dbRoom.rules as Record<string, unknown>,
           });
+        } else if (env.NODE_ENV === 'production') {
+          ack?.({ ok: false, error: 'Room not found.' });
+          return;
         } else {
           room = manager.createOrGetRoom({
             roomCode: code,
@@ -304,6 +313,10 @@ export function createSocketServer(
         return ack?.({ ok: false, error: 'Invalid quick chat message.' });
       }
       const code = parsed.data.roomCode.toUpperCase();
+      const room = manager.getRoom(code);
+      if (!room || !room.slots.some((s) => s.userId === userId)) {
+        return ack?.({ ok: false, error: 'Not authorized for this room.' });
+      }
       const preset = QUICK_CHAT_PRESETS.find((p) => p.id === parsed.data.presetId)!;
       io.to(code).emit('game:quick_chat', {
         userId,
@@ -322,7 +335,12 @@ export function createSocketServer(
       if (!parsed.success || !VALID_EMOJIS.has(parsed.data.emoji)) {
         return ack?.({ ok: false, error: 'Invalid reaction emoji.' });
       }
-      io.to(parsed.data.roomCode.toUpperCase()).emit('game:reaction', {
+      const code = parsed.data.roomCode.toUpperCase();
+      const room = manager.getRoom(code);
+      if (!room || !room.slots.some((s) => s.userId === userId)) {
+        return ack?.({ ok: false, error: 'Not authorized for this room.' });
+      }
+      io.to(code).emit('game:reaction', {
         userId,
         displayName,
         emoji: parsed.data.emoji,

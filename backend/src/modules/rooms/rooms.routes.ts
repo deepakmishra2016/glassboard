@@ -20,7 +20,7 @@ const createRoomSchema = z.object({
   mode: z.enum(['PRIVATE_ROOM', 'FRIENDS', 'QUICK_MATCH']).default('PRIVATE_ROOM'),
   maxPlayers: z.number().int().min(2).max(6).default(4),
   isPrivate: z.boolean().default(true),
-  rules: z.record(z.unknown()).optional(),
+  rules: z.record(z.string(), z.unknown()).optional(),
   fillWithAI: z.boolean().default(false),
   aiDifficulty: z.enum(['EASY', 'MEDIUM', 'HARD']).default('MEDIUM'),
 });
@@ -235,7 +235,15 @@ roomsRouter.get('/:roomCode', requireAuth, async (req: AuthenticatedRequest, res
       include: { players: { orderBy: { seatIndex: 'asc' } } },
     });
     if (!room) throw new AppError(404, 'Room not found.');
-    res.json({ room });
+
+    const isMember =
+      room.hostId === req.user!.id || room.players.some((p) => p.userId === req.user!.id);
+    if (room.isPrivate && room.status === RoomStatus.PLAYING && !isMember) {
+      throw new AppError(403, 'Not authorized to view this private active room.');
+    }
+
+    const safeRoom = isMember ? room : { ...room, inviteToken: undefined };
+    res.json({ room: safeRoom });
   } catch (err) {
     next(err);
   }
@@ -245,8 +253,16 @@ roomsRouter.post('/:roomCode/invite', requireAuth, validateBody(inviteFriendSche
   try {
     const room = await prisma.gameRooms.findUnique({
       where: { roomCode: String(req.params.roomCode).toUpperCase() },
+      include: { players: { select: { userId: true, leftAt: true } } },
     });
     if (!room) throw new AppError(404, 'Room not found.');
+
+    const isAuthorized =
+      room.hostId === req.user!.id ||
+      room.players.some((p) => p.userId === req.user!.id && p.leftAt === null);
+    if (!isAuthorized) {
+      throw new AppError(403, 'Only room members can invite friends to this room.');
+    }
 
     const { friendUserId } = req.body as z.infer<typeof inviteFriendSchema>;
     const blocked = await prisma.blockedUsers.findFirst({
