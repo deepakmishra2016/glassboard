@@ -1,0 +1,26 @@
+{
+  "name": "glassboard-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GlassBoard — Premium Liquid Glass Multiplayer Ludo & Snakes and Ladders Platform",
+  "workspaces": [
+    "packages/game-engine",
+    "backend"
+  ],
+  "scripts": {
+    "build:engine": "npm --workspace=@glassboard/game-engine run build",
+    "test:engine": "npm --workspace=@glassboard/game-engine run test",
+    "build:backend": "npm --workspace=@glassboard/backend run build",
+    "test:backend": "npm --workspace=@glassboard/backend run test",
+    "build": "npm run build:engine && npm run build:backend",
+    "test": "npm run test:engine && npm run test:backend",
+    "dev:backend": "npm --workspace=@glassboard/backend run dev",
+    "prisma:generate": "npm --workspace=@glassboard/backend run prisma:generate",
+    "prisma:migrate": "npm --workspace=@glassboard/backend run prisma:migrate",
+    "prisma:seed": "npm --workspace=@glassboard/backend run prisma:seed",
+    "typecheck:mobile": "cd mobile && npx tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

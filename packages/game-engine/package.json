@@ -1,0 +1,27 @@
+{
+  "name": "@glassboard/game-engine",
+  "version": "1.0.0",
+  "description": "Shared authoritative game engines for Ludo (2-4 standard, 5-6 extended) and Snakes & Ladders (1-6 players) with 3-tier AI",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "clean": "rm -rf dist",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

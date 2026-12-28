@@ -1,0 +1,470 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum AuthProvider {
+  EMAIL
+  GOOGLE
+  APPLE
+  GUEST
+}
+
+enum GameType {
+  LUDO
+  SNAKES_LADDERS
+}
+
+enum GameMode {
+  LOCAL
+  AI
+  PRIVATE_ROOM
+  QUICK_MATCH
+  FRIENDS
+}
+
+enum RoomStatus {
+  WAITING
+  PLAYING
+  FINISHED
+  CANCELLED
+}
+
+enum GameStatus {
+  IN_PROGRESS
+  FINISHED
+  ABANDONED
+}
+
+enum FriendRequestStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  CANCELLED
+}
+
+enum NotificationType {
+  FRIEND_REQUEST
+  FRIEND_ACCEPTED
+  GAME_INVITE
+  ROOM_INVITE
+  YOUR_TURN
+  FRIEND_ONLINE
+  GAME_RESULT
+  DAILY_REWARD
+  ACHIEVEMENT
+}
+
+enum PlayerSlotType {
+  HUMAN
+  AI
+}
+
+enum AIDifficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum RewardType {
+  DAILY_LOGIN
+  MATCH_REWARD
+  ACHIEVEMENT_REWARD
+  COSMETIC_DICE
+  COSMETIC_THEME
+  COSMETIC_AVATAR_FRAME
+}
+
+enum ReportStatus {
+  OPEN
+  REVIEWED
+  RESOLVED
+  DISMISSED
+}
+
+// ============================================================================
+// USERS & PROFILES
+// ============================================================================
+
+model Users {
+  id            String       @id @default(cuid())
+  playerId      String       @unique @map("player_id") // Human-shareable e.g. GB-482910
+  username      String       @unique
+  email         String?      @unique
+  passwordHash  String?      @map("password_hash")
+  provider      AuthProvider @default(EMAIL)
+  providerSub   String?      @map("provider_sub")
+  isGuest       Boolean      @default(false) @map("is_guest")
+  isBanned      Boolean      @default(false) @map("is_banned")
+  lastSeenAt    DateTime     @default(now()) @map("last_seen_at")
+  createdAt     DateTime     @default(now()) @map("created_at")
+  updatedAt     DateTime     @updatedAt @map("updated_at")
+
+  profile              UserProfiles?
+  refreshTokens        RefreshToken[]
+  pushTokens           PushToken[]
+  sentFriendRequests   FriendRequests[] @relation("FriendReqSender")
+  recvFriendRequests   FriendRequests[] @relation("FriendReqReceiver")
+  friendsA             Friends[]        @relation("FriendUserA")
+  friendsB             Friends[]        @relation("FriendUserB")
+  hostedRooms          GameRooms[]      @relation("RoomHost")
+  gamePlayers          GamePlayers[]
+  historyEntries       GameHistory[]
+  achievements         UserAchievements[]
+  leaderboardEntries   Leaderboards[]
+  notifications        Notifications[]
+  rewards              PlayerRewards[]
+  blockedByMe          BlockedUsers[]   @relation("Blocker")
+  blockedMe            BlockedUsers[]   @relation("Blocked")
+  reportsSubmitted     Report[]         @relation("Reporter")
+  reportsReceived      Report[]         @relation("Reported")
+
+  @@unique([provider, providerSub])
+  @@index([username])
+  @@index([playerId])
+  @@map("users")
+}
+
+model UserProfiles {
+  id                String   @id @default(cuid())
+  userId            String   @unique @map("user_id")
+  displayName       String   @map("display_name")
+  avatarId          String   @default("aurora") @map("avatar_id")
+  bio               String?  @db.VarChar(160)
+  level             Int      @default(1)
+  xp                Int      @default(0)
+  coins             Int      @default(500) // Cosmetic-only currency
+  skillRating       Int      @default(1000) @map("skill_rating")
+  gamesPlayed       Int      @default(0) @map("games_played")
+  gamesWon          Int      @default(0) @map("games_won")
+  ludoPlayed        Int      @default(0) @map("ludo_played")
+  ludoWon           Int      @default(0) @map("ludo_won")
+  snakesPlayed      Int      @default(0) @map("snakes_played")
+  snakesWon         Int      @default(0) @map("snakes_won")
+  currentStreak     Int      @default(0) @map("current_streak")
+  bestStreak        Int      @default(0) @map("best_streak")
+  loginStreak       Int      @default(0) @map("login_streak")
+  lastDailyClaimAt  DateTime? @map("last_daily_claim_at")
+  favouriteGame     GameType? @map("favourite_game")
+  equippedDiceSkin  String   @default("liquid_pearl") @map("equipped_dice_skin")
+  equippedFrame     String   @default("glass_ring") @map("equipped_frame")
+  notifyPreferences Json     @default("{\"friendRequests\":true,\"gameInvites\":true,\"yourTurn\":true,\"friendOnline\":false,\"gameResults\":true,\"dailyRewards\":true}") @map("notify_preferences")
+  privacySettings   Json     @default("{\"allowFriendRequests\":true,\"showOnlineStatus\":true,\"allowInvitesFrom\":\"EVERYONE\"}") @map("privacy_settings")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([xp(sort: Desc)])
+  @@index([skillRating(sort: Desc)])
+  @@index([gamesWon(sort: Desc)])
+  @@map("user_profiles")
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  tokenHash String   @unique @map("token_hash")
+  expiresAt DateTime @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model PushToken {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  expoToken String   @unique @map("expo_token")
+  platform  String   @default("unknown")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_tokens")
+}
+
+// ============================================================================
+// SOCIAL: FRIENDS, REQUESTS, BLOCKING & MODERATION
+// ============================================================================
+
+model Friends {
+  id        String   @id @default(cuid())
+  userAId   String   @map("user_a_id")
+  userBId   String   @map("user_b_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  userA Users @relation("FriendUserA", fields: [userAId], references: [id], onDelete: Cascade)
+  userB Users @relation("FriendUserB", fields: [userBId], references: [id], onDelete: Cascade)
+
+  @@unique([userAId, userBId])
+  @@index([userAId])
+  @@index([userBId])
+  @@map("friends")
+}
+
+model FriendRequests {
+  id         String              @id @default(cuid())
+  senderId   String              @map("sender_id")
+  receiverId String              @map("receiver_id")
+  status     FriendRequestStatus @default(PENDING)
+  createdAt  DateTime            @default(now()) @map("created_at")
+  updatedAt  DateTime            @updatedAt @map("updated_at")
+
+  sender   Users @relation("FriendReqSender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver Users @relation("FriendReqReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@unique([senderId, receiverId])
+  @@index([receiverId, status])
+  @@index([senderId, status])
+  @@map("friend_requests")
+}
+
+model BlockedUsers {
+  id        String   @id @default(cuid())
+  blockerId String   @map("blocker_id")
+  blockedId String   @map("blocked_id")
+  reason    String?  @db.VarChar(200)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  blocker Users @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked Users @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId])
+  @@index([blockerId])
+  @@index([blockedId])
+  @@map("blocked_users")
+}
+
+model Report {
+  id         String       @id @default(cuid())
+  reporterId String       @map("reporter_id")
+  reportedId String       @map("reported_id")
+  reason     String       @db.VarChar(200)
+  details    String?      @db.VarChar(500)
+  status     ReportStatus @default(OPEN)
+  createdAt  DateTime     @default(now()) @map("created_at")
+
+  reporter Users @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reported Users @relation("Reported", fields: [reportedId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@index([reportedId])
+  @@map("reports")
+}
+
+// ============================================================================
+// ROOMS & GAMES
+// ============================================================================
+
+model GameRooms {
+  id          String     @id @default(cuid())
+  roomCode    String     @unique @map("room_code")
+  inviteToken String     @unique @map("invite_token")
+  hostId      String     @map("host_id")
+  gameType    GameType   @map("game_type")
+  mode        GameMode   @default(PRIVATE_ROOM)
+  status      RoomStatus @default(WAITING)
+  maxPlayers  Int        @default(4) @map("max_players")
+  rules       Json
+  isPrivate   Boolean    @default(true) @map("is_private")
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+  closedAt    DateTime?  @map("closed_at")
+
+  host    Users         @relation("RoomHost", fields: [hostId], references: [id], onDelete: Cascade)
+  players GamePlayers[]
+  games   Games[]
+
+  @@index([roomCode])
+  @@index([status, gameType])
+  @@index([hostId])
+  @@map("game_rooms")
+}
+
+model GamePlayers {
+  id           String         @id @default(cuid())
+  roomId       String         @map("room_id")
+  userId       String?        @map("user_id")
+  seatIndex    Int            @map("seat_index")
+  displayName  String         @map("display_name")
+  avatarId     String         @default("aurora") @map("avatar_id")
+  color        String
+  slotType     PlayerSlotType @default(HUMAN) @map("slot_type")
+  aiDifficulty AIDifficulty?  @map("ai_difficulty")
+  isReady      Boolean        @default(false) @map("is_ready")
+  isConnected  Boolean        @default(true) @map("is_connected")
+  joinedAt     DateTime       @default(now()) @map("joined_at")
+  leftAt       DateTime?      @map("left_at")
+
+  room GameRooms @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user Users?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@unique([roomId, seatIndex])
+  @@index([userId])
+  @@map("game_players")
+}
+
+model Games {
+  id              String     @id @default(cuid())
+  roomId          String     @map("room_id")
+  gameType        GameType   @map("game_type")
+  mode            GameMode
+  status          GameStatus @default(IN_PROGRESS)
+  stateJson       Json       @map("state_json")
+  seq             Int        @default(0)
+  winnerUserId    String?    @map("winner_user_id")
+  winnerSeatIndex Int?       @map("winner_seat_index")
+  durationSeconds Int?       @map("duration_seconds")
+  startedAt       DateTime   @default(now()) @map("started_at")
+  endedAt         DateTime?  @map("ended_at")
+  updatedAt       DateTime   @updatedAt @map("updated_at")
+
+  room    GameRooms     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  moves   GameMoves[]
+  history GameHistory[]
+
+  @@index([roomId, status])
+  @@index([status, updatedAt])
+  @@map("games")
+}
+
+model GameMoves {
+  id        String   @id @default(cuid())
+  gameId    String   @map("game_id")
+  seq       Int
+  actionId  String   @unique @map("action_id") // Prevents duplicate actions
+  seatIndex Int      @map("seat_index")
+  userId    String?  @map("user_id")
+  moveType  String   @map("move_type")
+  payload   Json
+  createdAt DateTime @default(now()) @map("created_at")
+
+  game Games @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
+  @@unique([gameId, seq])
+  @@index([gameId])
+  @@map("game_moves")
+}
+
+model GameHistory {
+  id              String   @id @default(cuid())
+  gameId          String   @map("game_id")
+  userId          String   @map("user_id")
+  gameType        GameType @map("game_type")
+  mode            GameMode
+  rank            Int
+  playerCount     Int      @map("player_count")
+  isWinner        Boolean  @map("is_winner")
+  xpEarned        Int      @default(0) @map("xp_earned")
+  coinsEarned     Int      @default(0) @map("coins_earned")
+  ratingDelta     Int      @default(0) @map("rating_delta")
+  statsJson       Json     @map("stats_json")
+  durationSeconds Int      @default(0) @map("duration_seconds")
+  playedAt        DateTime @default(now()) @map("played_at")
+
+  game Games @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([gameId, userId])
+  @@index([userId, playedAt(sort: Desc)])
+  @@map("game_history")
+}
+
+// ============================================================================
+// GAMIFICATION: ACHIEVEMENTS, LEADERBOARDS, REWARDS, NOTIFICATIONS
+// ============================================================================
+
+model Achievements {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  title       String
+  description String
+  icon        String
+  category    String   @default("GENERAL")
+  targetValue Int      @default(1) @map("target_value")
+  xpReward    Int      @default(100) @map("xp_reward")
+  coinReward  Int      @default(50) @map("coin_reward")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  unlocks UserAchievements[]
+
+  @@map("achievements")
+}
+
+model UserAchievements {
+  id            String   @id @default(cuid())
+  userId        String   @map("user_id")
+  achievementId String   @map("achievement_id")
+  progress      Int      @default(0)
+  unlockedAt    DateTime? @map("unlocked_at")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  user        Users        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievement Achievements @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, achievementId])
+  @@index([userId])
+  @@map("user_achievements")
+}
+
+model Leaderboards {
+  id          String    @id @default(cuid())
+  userId      String    @map("user_id")
+  scope       String    // GLOBAL, LUDO, SNAKES_LADDERS
+  period      String    // ALL_TIME, WEEKLY (e.g. 2026-W52)
+  score       Int       @default(0)
+  wins        Int       @default(0)
+  gamesPlayed Int       @default(0) @map("games_played")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, scope, period])
+  @@index([scope, period, score(sort: Desc)])
+  @@map("leaderboards")
+}
+
+model Notifications {
+  id        String           @id @default(cuid())
+  userId    String           @map("user_id")
+  type      NotificationType
+  title     String
+  body      String
+  data      Json?
+  isRead    Boolean          @default(false) @map("is_read")
+  createdAt DateTime         @default(now()) @map("created_at")
+
+  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+model PlayerRewards {
+  id          String     @id @default(cuid())
+  userId      String     @map("user_id")
+  rewardType  RewardType @map("reward_type")
+  code        String
+  label       String
+  coinsDelta  Int        @default(0) @map("coins_delta")
+  xpDelta     Int        @default(0) @map("xp_delta")
+  metadata    Json?
+  claimedAt   DateTime   @default(now()) @map("claimed_at")
+
+  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, claimedAt(sort: Desc)])
+  @@map("player_rewards")
+}

@@ -1,0 +1,39 @@
+{
+  "expo": {
+    "name": "GlassBoard",
+    "slug": "glassboard",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "glassboard",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": false,
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0B1026"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.glassboard.app",
+      "usesAppleSignIn": true,
+      "associatedDomains": ["applinks:play.glassboard.app"]
+    },
+    "android": {
+      "package": "com.glassboard.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0B1026"
+      },
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [{ "scheme": "https", "host": "play.glassboard.app", "pathPrefix": "/join" }],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ]
+    },
+    "plugins": ["expo-secure-store", "expo-notifications"]
+  }
+}

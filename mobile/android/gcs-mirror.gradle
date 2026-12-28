@@ -1,0 +1,38 @@
+// Rewrite Maven Central URLs to Google's official GCS mirror at every resolution stage
+// so neither pluginManagement nor subprojects hit Maven Central HTTP 429 rate limits.
+def gcsMirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2/"
+
+def patchRepos = { RepositoryHandler repos ->
+    repos.all { repo ->
+        if (repo instanceof MavenArtifactRepository) {
+            def urlStr = repo.url.toString()
+            if (urlStr.contains("repo.maven.apache.org") || urlStr.contains("repo1.maven.org")) {
+                repo.url = uri(gcsMirrorUrl)
+            }
+        }
+    }
+    def hasMirror = repos.any { repo ->
+        repo instanceof MavenArtifactRepository && repo.url.toString().startsWith(gcsMirrorUrl)
+    }
+    if (!hasMirror) {
+        repos.maven {
+            name = "GoogleMavenCentralMirror"
+            url = uri(gcsMirrorUrl)
+        }
+    }
+}
+
+gradle.beforeSettings { settings ->
+    patchRepos(settings.pluginManagement.repositories)
+    patchRepos(settings.dependencyResolutionManagement.repositories)
+}
+
+gradle.settingsEvaluated { settings ->
+    patchRepos(settings.pluginManagement.repositories)
+    patchRepos(settings.dependencyResolutionManagement.repositories)
+}
+
+gradle.allprojects { proj ->
+    patchRepos(proj.buildscript.repositories)
+    patchRepos(proj.repositories)
+}
